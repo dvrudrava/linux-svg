@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dvrudrava.github.io/linux-svg/sitemap.xml

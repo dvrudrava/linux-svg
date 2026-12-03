@@ -8,6 +8,8 @@ No server, no CD, no disk image, no network. Download one image file, open it in
 
 **Artifact:** 2.76 MiB · **Guest:** Linux 2.6.34.14 / BusyBox 1.21.1 · **Emulator:** [v86](https://github.com/copy/v86)
 
+**Project page:** [dvrudrava.github.io/linux-svg](https://dvrudrava.github.io/linux-svg/)
+
 ---
 
 ## Why
