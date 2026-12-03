@@ -1,0 +1,258 @@
+HOW LINUX BOOTS INSIDE linux.svg
+================================
+
+A plain .txt file cannot execute code. This text explains the runnable
+artifact, linux.svg. The SVG is the container; the browser
+is the runtime.
+
+
+1. ONE-LINE ANSWER
+------------------
+The SVG carries a complete HTML page as text; that page embeds a Linux
+kernel, a tiny BusyBox initramfs, and the v86 x86-to-WebAssembly emulator,
+starts a virtual PC, and paints its 80x25 text console into an iframe that
+fills the SVG.
+
+There is no CD, no ISO, no disk image, and no network access. The guest is
+a kernel plus a compressed cpio archive that becomes the root filesystem in
+RAM.
+
+
+2. LAYERS
+---------
+  linux.svg  (XML document, about 2.76 MiB)
+  |
+  +-- <rect> black background, 1200x750 viewBox
+  |
+  +-- <foreignObject>
+  |     +-- <iframe id="vm">          <- becomes a normal HTML document
+  |
+  +-- <script type="text/plain" id="appsrc"><![CDATA[
+  |       <!doctype html> ... whole application ... </html>
+  |     ]]></script>
+  |
+  +-- <script> frame.srcdoc = appsrc.textContent </script>
+
+
+3. THE SVG CONTAINER
+--------------------
+An SVG file opened directly in a browser is a document, not an <img>.
+Its scripts execute. The file contains:
+
+  - a black rectangle so the whole viewport looks like a console;
+  - a <foreignObject> holding an HTML <iframe>;
+  - a non-executing <script type="text/plain"> block whose CDATA content
+    is the entire application as HTML text;
+  - a tiny script that copies that text into the iframe:
+
+        var app = document.getElementById('appsrc').textContent;
+        document.getElementById('vm').srcdoc = app;
+
+The iframe is important. Inside an SVG document, document.createElement
+uses XML/SVG rules, and v86 expects to create ordinary HTML <div> and
+<canvas> elements. Giving v86 a real HTML document (the iframe) avoids
+namespace problems entirely.
+
+If the SVG is loaded as <img src="linux.svg">, scripts are disabled and
+nothing boots. It must be opened as the top-level document.
+
+
+4. WHAT IS INSIDE THE IFRAME
+----------------------------
+The srcdoc HTML is a small terminal app:
+
+  - libv86.js (about 352 KiB) defines the V86 class. v86 emulates an x86
+    PC and translates guest machine code to WebAssembly at runtime.
+  - window.__ASSETS__ holds six gzip-compressed, base64-encoded blobs:
+
+        v86.wasm      the emulator core
+        seabios.bin   PC firmware
+        vgabios.bin   VGA option ROM
+        BZIMAGE       the Linux 2.6.34.14 kernel (bzImage)
+        rootfs.cpio   the raw BusyBox initramfs
+        libv86.js     the emulator's JavaScript API
+
+  - the bootstrap script:
+
+        base64 decode -> DecompressionStream('gzip') -> ArrayBuffer
+        inject libv86.js as a <script>
+        Blob URL for v86.wasm
+        new V86({ wasm_path, bios:{buffer}, vga_bios:{buffer},
+                  bzimage:{buffer}, initrd:{buffer},
+                  cmdline: 'console=tty0', memory_size: 64 MiB, ... })
+
+No network requests are made. Every byte needed is in the SVG.
+
+
+5. BOOT CHAIN
+-------------
+  SeaBIOS
+    -> initializes the virtual PC and starts the bzImage
+    -> v86 places the kernel and initrd in guest RAM
+    -> Linux 2.6.34.14 unpacks itself and finds a raw cpio initramfs
+    -> the kernel populates the root filesystem in RAM
+    -> /init mounts /proc, /sys, /dev, /tmp and /run
+    -> /init clears the screen, prints the banner, execs /bin/sh as PID 1
+    -> login-less root shell prompt:  /root%
+
+You see the real kernel boot log, then the banner, then the prompt. Nothing
+is typed for you; it just boots and waits.
+
+The initramfs contains BusyBox 1.21.1, uClibc, 226 applet symlinks, twelve
+device nodes, /etc/passwd, /etc/group and a small /init script. It is built
+from the Buildroot root filesystem that shipped inside the original v86
+linux.iso, but only the pieces BusyBox actually needs are kept.
+
+
+6. WHY THE INITRAMFS IS GZIP IN THE FILE BUT RAW IN MEMORY
+----------------------------------------------------------
+This kernel was built without CONFIG_RD_GZIP. If a gzip-compressed cpio is
+passed to it, the kernel says:
+
+    rootfs image is not initramfs (compression method gzip not configured)
+
+So the SVG stores the initramfs gzipped (456 KiB instead of 858 KiB) and
+the JavaScript inflates it before handing the bytes to v86. The kernel then
+receives the uncompressed newc cpio archive it understands. Compression is
+only a transport detail.
+
+
+7. THE v86 INITRD PATCH
+-----------------------
+v86's bzImage loader hardcodes the initrd address at the 64 MiB mark:
+
+    h=67108864,e=c.byteLength
+
+With a 64 MiB guest that address is outside RAM and v86 throws
+"offset is out of bounds". The build rewrites that one occurrence to:
+
+    h=33554432,e=c.byteLength
+
+The initramfs is under 1 MiB, so 32 MiB is safe, and the guest can stay at
+64 MiB of RAM. After boot the shell reports about 46 MiB free.
+
+This patch is specific to the bundled v86 version (0.5.494). If v86 is
+upgraded, build-svg.js checks that the pattern occurs exactly once and
+fails loudly rather than producing a broken image.
+
+
+8. SCREEN AND KEYBOARD
+----------------------
+v86's text mode does not draw pixels. It keeps an 80x25 character buffer
+and writes one HTML <div> per row into the console element. The app styles
+those rows with a monospace font at 24px/30px, which fills 1200x750 at
+80 columns by 25 rows.
+
+Keyboard events are captured by v86's listener on the iframe window and
+translated into PS/2 scancodes for the emulated 8042 controller. Clicking
+the console gives it focus; then the shell receives normal keystrokes.
+
+The line "/bin/sh: can't access tty; job control turned off" is expected.
+PID 1 is a bare shell without a job-control session; commands still work.
+
+
+9. SIZES
+--------
+  deliverable linux.svg                 about 2,896,000 bytes  (2.76 MiB)
+  app HTML inside the SVG               2,894,631 bytes
+
+  asset                     raw        gzip       base64 in file
+  ------------------------- ---------- ---------- --------------
+  BZIMAGE (kernel)          1,168,608  1,156,456  1,541,944
+  rootfs.cpio (initramfs)     858,624    456,771    609,028
+  v86.wasm                  1,994,187    379,577    506,104
+  libv86.js                   360,207     93,934    125,248
+  seabios.bin                 131,072     65,607     87,476
+  vgabios.bin                  36,352     15,944     21,260
+
+The previous version embedded a 5.5 MB ISO and a 3.98 MB ext2 rootfs and
+weighed 4.1 MiB. Direct kernel boot and the minimal initramfs cut the
+deliverable to 2.76 MiB and remove the CD/ISOLINUX boot stage.
+
+The app HTML is stored raw in a CDATA block in the SVG, so it is not
+base64-wrapped a second time. The only base64 is inside the app for the
+binary assets.
+
+
+10. INSPECT IT
+--------------
+  file linux.svg
+  head -n 14 linux.svg
+  grep -a -o "new V86" linux.svg | head
+
+The beginning is readable XML. The 2.8 MiB of app text starts after the
+line containing id="appsrc".
+
+
+11. REBUILD IT
+--------------
+Sources live in linux-svg:
+
+  build-guest.sh      rebuilds the initramfs from extract/ROOT.BIN
+  build-svg.js        patches libv86, embeds all assets, writes app.html
+                      and linux.svg
+  svg.template.svg    SVG shell with __APP_HTML__
+  test-svg.js         headless Chrome boot/input test
+  extract/ROOT.BIN    Buildroot rootfs used as the BusyBox/uClibc source
+  seabios.bin         firmware
+  vgabios.bin         VGA option ROM
+  node_modules/v86    libv86.js and v86.wasm
+
+  cd linux-svg
+  ./build-guest.sh
+  node build-svg.js
+
+Requirements: node, python3, debugfs, fakeroot, cpio, gzip, and the npm
+packages v86 and puppeteer-core (only for testing).
+
+
+12. TEST IT
+-----------
+  cd linux-svg
+  NODE_PATH=$PWD/node_modules node test-svg.js \
+      file://linux-svg/linux.svg /tmp/opencode/shot.png
+
+The test opens the SVG in headless Chrome, waits for the banner, types
+"uname -a", "free", "ls /" and a command containing a literal pipe, then
+writes screenshots. It also works over HTTP:
+
+  python3 -m http.server 8765 --bind 127.0.0.1
+  NODE_PATH=$PWD/node_modules node test-svg.js \
+      http://127.0.0.1:8765/linux.svg /tmp/opencode/shot.png
+
+Measured boot to banner in headless Chrome with SwiftShader: about 4-7 s.
+
+
+13. LIMITS AND CAVEATS
+----------------------
+  - Must be opened as the top-level document. As <img>, scripts do not run.
+  - Requires WebAssembly, SVG scripting, foreignObject iframes, and
+    DecompressionStream (Chrome 80+, Firefox 113+, Safari 16.4+).
+  - Tested in Chrome/Chromium from file:// and http://. Firefox is likely
+    but untested; Safari may restrict local iframes/scripts.
+  - Text console only. No GUI, no networking, no persistent disk.
+  - 64 MiB guest RAM; roughly 46 MiB is free after the kernel boots.
+  - The CPU emulator is v86, an existing BSD-2-Clause project. Writing an
+    x86 emulator from scratch that boots Linux is a months-long job; the
+    novelty here is the SVG container and the tiny direct-boot guest, not
+    the emulator.
+  - The Linux kernel and BusyBox are GPL-2.0; uClibc is LGPL; v86 is
+    BSD-2-Clause. Distributing this file means distributing those binaries;
+    keep the corresponding source/offer available.
+  - A full VM inside a document is a large attack surface. Do not open
+    untrusted SVGs of this kind.
+
+
+14. GLOSSARY
+------------
+  WASM        WebAssembly: portable bytecode compiled by the browser.
+  v86         x86 PC emulator written in JS/Rust/WASM.
+  SeaBIOS     open-source x86 firmware used to boot the virtual PC.
+  bzImage     compressed Linux kernel image format.
+  initramfs   initial RAM filesystem unpacked by the kernel at boot.
+  cpio newc   simple archive format used for initramfs images.
+  BusyBox     one small binary providing many Unix applets.
+  uClibc      small C library used by the Buildroot userland.
+  Buildroot   tool that builds small embedded Linux systems.
+  CDATA       XML section where <, > and & are literal text.
+  srcdoc      iframe attribute/property containing an HTML document.

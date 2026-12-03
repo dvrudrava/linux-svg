@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A real Linux machine stored as one SVG image.
+
+  Guest: Linux 2.6.34.14 (bzImage) + Buildroot/BusyBox/uClibc initramfs,
+         derived from the v86 Buildroot image (GPL-2.0).
+  Emulator: v86 (https://github.com/copy/v86, BSD-2-Clause).
+  Everything is embedded in this file. No network access is used at runtime.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1200 750" preserveAspectRatio="xMidYMid meet" style="background:#000" role="img" aria-label="Linux console">
+  <title>Linux</title>
+  <desc>A real Linux 2.6.34 console, booting from a single SVG file.</desc>
+  <rect width="1200" height="750" fill="#000"/>
+  <foreignObject x="0" y="0" width="1200" height="750">
+    <iframe xmlns="http://www.w3.org/1999/xhtml" id="vm" title="Linux console"
+      style="display:block;width:100%;height:100%;border:0;background:#000"></iframe>
+  </foreignObject>
+  <script type="text/plain" id="appsrc"><![CDATA[__APP_HTML__]]></script>
+  <script><![CDATA[
+    (function () {
+      var app = document.getElementById('appsrc').textContent;
+      var frame = document.getElementById('vm');
+      function focusGuest() {
+        try { frame.contentWindow.focus(); } catch (e) {}
+        try { frame.contentDocument.getElementById('screen_container').focus(); } catch (e) {}
+      }
+      frame.addEventListener('load', focusGuest);
+      frame.addEventListener('pointerdown', focusGuest);
+      try {
+        frame.srcdoc = app;
+      } catch (e) {
+        frame.src = URL.createObjectURL(new Blob([app], { type: 'text/html' }));
+      }
+    })();
+  ]]></script>
+</svg>

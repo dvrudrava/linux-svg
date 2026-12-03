@@ -1,0 +1,39 @@
+{
+  "name": "linux-svg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real Linux machine that boots inside a single SVG file",
+  "license": "MIT",
+  "author": "dvrudrava",
+  "homepage": "https://github.com/dvrudrava/linux-svg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dvrudrava/linux-svg.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dvrudrava/linux-svg/issues"
+  },
+  "keywords": [
+    "linux",
+    "svg",
+    "v86",
+    "webassembly",
+    "emulator",
+    "busybox",
+    "single-file",
+    "browser"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "./build-guest.sh && node build-svg.js",
+    "test": "NODE_PATH=. node test-svg.js"
+  },
+  "dependencies": {
+    "v86": "^0.5.494"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.19.0"
+  }
+}

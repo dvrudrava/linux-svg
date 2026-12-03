@@ -1,0 +1,8 @@
+# Binary guest/firmware inputs
+*.bin binary
+extract/BZIMAGE binary
+extract/ROOT.BIN binary
+docs/screenshot.png binary
+
+# Generated single-file artifact: keep it out of text diffs
+linux.svg -diff linguist-generated=true
