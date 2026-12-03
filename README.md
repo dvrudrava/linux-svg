@@ -26,6 +26,23 @@ The result is a 2.76 MiB SVG that reaches a shell in roughly 4–7 seconds in he
 
 ---
 
+## Intended use and disclaimer
+
+This is an **educational and experimental project**: a demonstration of what a
+single image file can contain. Use it only on systems you own or have explicit
+permission to test.
+
+**Do not use this project for unauthorized access, attacks, evasion,
+surveillance, malware delivery, or any activity that violates the law.** The
+authors do not condone or support misuse. You are responsible for how you use
+the code and the artifact, and it is provided **as-is, without warranty**.
+
+The guest itself has no network device and no persistent disk, but the SVG
+container executes JavaScript and starts a virtual machine. Treat untrusted
+SVGs of this kind as executable code.
+
+---
+
 ## Try it
 
 1. **[Download `linux.svg`](https://github.com/dvrudrava/linux-svg/releases/latest)** (or clone this repository).
